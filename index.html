@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snek: The Snarky Edition</title>
+  <style>
+    body {
+      background-color: #111;
+      color: #0f0;
+      font-family: 'Courier New', Courier, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      box-sizing: border-box;
+      overflow-x: hidden;
+    }
+
+    h1 {
+      margin-top: 0;
+      text-shadow: 0 0 10px #0f0;
+      text-align: center;
+      font-size: clamp(1.5rem, 4vw, 2.5rem);
+    }
+
+    #game-container {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      justify-content: center;
+      width: 100%;
+      max-width: 1000px;
+    }
+
+    #sidebar {
+      width: 280px;
+      flex-shrink: 0;
+      background: #000;
+      border: 2px solid #0f0;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 0 15px #0f0;
+      box-sizing: border-box;
+    }
+
+    .setup-controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+      padding-bottom: 15px;
+      border-bottom: 2px dashed #333;
+    }
+
+    .setup-controls input {
+      width: 60px;
+      background: #111;
+      color: #0f0;
+      border: 1px solid #0f0;
+      text-align: center;
+      font-family: inherit;
+      font-weight: bold;
+      font-size: 1.1rem;
+      text-transform: uppercase;
+    }
+
+    .setup-controls button {
+      flex-grow: 1;
+      background: #0f0;
+      color: #000;
+      border: none;
+      font-weight: bold;
+      font-family: inherit;
+      cursor: pointer;
+      padding: 10px;
+      text-transform: uppercase;
+      transition: background 0.2s;
+    }
+
+    .setup-controls button:hover:not(:disabled) { background: #0c0; }
+    .setup-controls button:disabled, .setup-controls input:disabled {
+      background: #333;
+      color: #666;
+      border-color: #333;
+      cursor: not-allowed;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+      border-bottom: 1px dashed #333;
+      padding-bottom: 4px;
+    }
+
+    .level-scores {
+      margin-top: 15px;
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+
+    #main-area {
+      position: relative;
+      flex-grow: 1;
+      max-width: 600px;
+      display: flex;
+      justify-content: center;
+      width: 100%;
+    }
+
+    canvas {
+      background-color: #000;
+      border: 4px solid #0f0;
+      box-shadow: 0 0 20px #0f0;
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1 / 1;
+      image-rendering: pixelated;
+    }
+
+    #helpBtn {
+      width: 100%;
+      background-color: #0f0;
+      color: #000;
+      border: none;
+      padding: 10px;
+      font-weight: bold;
+      font-family: inherit;
+      cursor: pointer;
+      margin-top: 15px;
+      text-transform: uppercase;
+      box-shadow: 0 0 10px #0f0;
+      transition: background 0.2s;
+    }
+
+    #helpBtn:disabled {
+      background-color: #333;
+      color: #666;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    #helpBtn:active:not(:disabled) { background-color: #0c0; }
+
+    #instructions {
+      margin-top: 30px;
+      max-width: 800px;
+      width: 100%;
+      background: rgba(0, 255, 0, 0.05);
+      border: 1px dashed #0f0;
+      padding: 20px;
+      box-sizing: border-box;
+      border-radius: 8px;
+    }
+
+    #instructions h2 { margin-top: 0; color: #fff; }
+    #instructions p { margin: 8px 0; font-size: 0.95rem; line-height: 1.4; color: #ccc; }
+
+    /* Responsive Design for smaller screens */
+    @media (max-width: 768px) {
+      #game-container { flex-direction: column; align-items: center; }
+      #sidebar { width: 100%; max-width: 600px; order: 2; }
+      #main-area { order: 1; }
+      .mobile-controls {
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+        width: 100%; max-width: 300px; margin: 20px auto 0 auto;
+      }
+      .m-btn {
+        background: #333; color: #0f0; border: 2px solid #0f0; padding: 15px;
+        font-weight: bold; text-align: center;
+      }
+      .m-btn:active { background: #555; }
+      .up { grid-column: 2; } .left { grid-column: 1; }
+      .down { grid-column: 2; } .right { grid-column: 3; }
+    }
+    @media (min-width: 769px) { .mobile-controls { display: none; } }
+
+    /* Overlays for transitions and game over */
+    .overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(17, 17, 17, 0.98);
+      display: flex; flex-direction: column; justify-content: center;
+      align-items: center; text-align: center; padding: 20px;
+      box-sizing: border-box; z-index: 100;
+    }
+
+    .hidden { display: none !important; }
+    .overlay h2 { margin: 0 0 15px 0; font-size: clamp(1.5rem, 5vw, 2.5rem); color: #fff; text-shadow: 0 0 10px #fff; }
+    .overlay p { font-size: clamp(0.9rem, 2.5vw, 1.1rem); line-height: 1.5; color: #ccc; max-width: 500px; margin-bottom: 15px; }
+
+    .overlay button {
+      background: #0f0; color: #000; border: none; padding: 12px 24px;
+      font-weight: bold; font-family: inherit; cursor: pointer;
+      font-size: 1.1rem; box-shadow: 0 0 10px #0f0; margin-top: 10px;
+    }
+
+    .highlight { color: #ffeb3b; font-weight: bold; }
+    .warning { color: #ff0055; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <h1>SNEK: THE SNARKY EDITION</h1>
+
+  <div id="game-container">
+    <div id="main-area">
+      <canvas id="gameCanvas" width="400" height="400"></canvas>
+    </div>
+
+    <div id="sidebar">
+      <div class="setup-controls">
+        <input type="text" id="playerName" maxlength="3" placeholder="---">
+        <button id="startBtn" onclick="startGame()">Start Suffering</button>
+      </div>
+
+      <div class="stat-row"><span>Player:</span> <span id="ui-player" class="highlight">---</span></div>
+      <div class="stat-row"><span>Level:</span> <span id="ui-level" class="highlight">1 / 5</span></div>
+      <div class="stat-row"><span>Opps Left:</span> <span id="ui-opps">50</span></div>
+      <div class="stat-row"><span>Timer:</span> <span id="ui-timer" class="warning">10s</span></div>
+      <div class="stat-row"><span>Special:</span> <span id="ui-special" class="highlight">-</span></div>
+      <br>
+      <div class="stat-row"><span>Lvl Score:</span> <span id="ui-score-lvl" class="highlight">0</span></div>
+      <div class="stat-row"><span>Total:</span> <span id="ui-total" class="highlight">0</span></div>
+
+      <div class="level-scores">
+        <div>L1: <span id="l1">0</span> | L2: <span id="l2">0</span></div>
+        <div>L3: <span id="l3">0</span> | L4: <span id="l4">0</span></div>
+        <div>L5: <span id="l5">0</span></div>
+      </div>
+
+      <button id="helpBtn" onclick="useHelp()" disabled>Help (-5 Pts)</button>
+
+      <div class="mobile-controls">
+        <div class="m-btn up" onclick="triggerMove('ArrowUp')">▲</div>
+        <div class="m-btn left" onclick="triggerMove('ArrowLeft')">◀</div>
+        <div class="m-btn right" onclick="triggerMove('ArrowRight')">▶</div>
+        <div class="m-btn down" onclick="triggerMove('ArrowDown')">▼</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="instructions">
+    <h2>Rules? Ugh, fine.</h2>
+    <p>1. Eat green squares. You get 1 point. They rot and vanish in 10s.</p>
+    <p>2. The game speeds up every 10 spawns. Deal with it.</p>
+    <p>3. 50 food spawns per level. 5 levels total. Do the maths.</p>
+    <p>4. Once a level, a shiny <span class="highlight">gold block</span> appears for 3s. It is worth 10 points.</p>
+    <p>5. Panicking? Hit 'Help'. It stops time for 3s so you can move step-by-step with the arrows. It costs 5 points.</p>
+    <p>6. Grey blocks are solid concrete walls. Hitting them is a terrible idea.</p>
+  </div>
+
+  <div id="intermission" class="overlay hidden">
+    <h2 id="inter-title">Level Complete!</h2>
+    <p>Congratulations, you survived. Ready for it to get faster?</p>
+    <button onclick="startNextLevel()">Next Level</button>
+  </div>
+
+  <div id="gameover" class="overlay hidden">
+    <h2 class="warning">GAME OVER</h2>
+    <p>You crashed. Absolutely embarrassing.</p>
+    <button onclick="resetGameUI()">Restart Game</button>
+  </div>
+
+  <div id="victory" class="overlay hidden" style="background: rgba(0,0,0,0.9);">
+    <h2 class="highlight">VICTORY!</h2>
+    <p id="vic-text">You actually beat all 5 levels. I'm mildly impressed.</p>
+    <button onclick="resetGameUI()">Play Again</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const gridSize = 20;
+    const tileCount = canvas.width / gridSize;
+
+    let snake = [];
+    let obstacles = [];
+    let dx = 0, dy = -gridSize;
+    let lastDirX = 0, lastDirY = -gridSize;
+
+    let food = { x: 0, y: 0, timer: 10 };
+    let specialFood = null;
+
+    let level = 1;
+    let opportunities = 0;
+    let specialOppTarget = 0;
+
+    let totalScore = 0;
+    let currentLevelScore = 0;
+    let levelScores = [0, 0, 0, 0, 0];
+
+    let gameActive = false;
+    let autoMove = true;
+    let baseSpeed = 300;
+    let speed = baseSpeed;
+
+    let lastTimestamp = 0;
+    let moveAccumulator = 0;
+    let timeAccumulator = 0;
+    let helpTimeout = null;
+    let reqId = null;
+    let confettiId = null;
+
+    function drawInitialScreen() {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#0f0';
+      ctx.font = '16px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText('PRESS "START SUFFERING" TO PLAY', canvas.width / 2, canvas.height / 2);
+    }
+
+    drawInitialScreen();
+
+    function startGame() {
+      try {
+        const nameField = document.getElementById('playerName');
+        const startBtn = document.getElementById('startBtn');
+        const helpBtn = document.getElementById('helpBtn');
+
+        let nameInput = nameField ? nameField.value.trim().toUpperCase() : "";
+
+        if (nameInput === "") {
+          nameInput = "UNK";
+        }
+
+        document.getElementById('ui-player').innerText = nameInput;
+
+        // Disable the inputs and actively force the browser cursor to leave the text box
+        if (nameField) {
+            nameField.blur();
+            nameField.disabled = true;
+        }
+        if (startBtn) startBtn.disabled = true;
+        if (helpBtn) helpBtn.disabled = false;
+
+        totalScore = 0;
+        levelScores = [0, 0, 0, 0, 0];
+        level = 1;
+
+        initLevel();
+      } catch (error) {
+        // Fallback: If any UI element fails to update, force the game engine to start anyway
+        console.error("UI update failed, forcing game boot sequence...", error);
+        initLevel();
+      }
+    }
+
+    function buildObstacles(lvl) {
+      let obs = [];
+      const add = (x, y) => obs.push({x: x * gridSize, y: y * gridSize});
+      const addLineX = (x1, x2, y) => { for(let i=x1; i<=x2; i++) add(i, y); };
+      const addLineY = (y1, y2, x) => { for(let i=y1; i<=y2; i++) add(x, i); };
+
+      if (lvl === 1) {
+          add(4, 4); add(15, 4); add(4, 15); add(15, 15);
+      } else if (lvl === 2) {
+          addLineX(5, 14, 4);
+          addLineX(5, 14, 15);
+      } else if (lvl === 3) {
+          addLineY(3, 16, 5);
+          addLineY(3, 16, 14);
+      } else if (lvl === 4) {
+          addLineX(2, 6, 3); addLineY(3, 7, 2);
+          addLineX(13, 17, 3); addLineY(3, 7, 17);
+          addLineX(2, 6, 16); addLineY(12, 16, 2);
+          addLineX(13, 17, 16); addLineY(12, 16, 17);
+      } else if (lvl === 5) {
+          addLineX(1, 18, 1); addLineX(1, 18, 18);
+          addLineY(1, 18, 1); addLineY(1, 18, 18);
+          obs = obs.filter(o => {
+              const tx = o.x / gridSize;
+              const ty = o.y / gridSize;
+              if ((tx >= 8 && tx <= 11) && (ty === 1 || ty === 18)) return false;
+              if ((ty >= 8 && ty <= 11) && (tx === 1 || tx === 18)) return false;
+              return true;
+          });
+          addLineX(6, 13, 6);
+          addLineX(6, 13, 13);
+      }
+
+      obs = obs.filter(o => {
+          const tx = o.x / gridSize;
+          const ty = o.y / gridSize;
+          if (tx === 10 && ty >= 4 && ty <= 12) return false;
+          return true;
+      });
+
+      return obs;
+    }
+
+    function isOccupied(tx, ty) {
+      const px = tx * gridSize;
+      const py = ty * gridSize;
+
+      for (let part of snake) {
+          if (part.x === px && part.y === py) return true;
+      }
+      for (let obs of obstacles) {
+          if (obs.x === px && obs.y === py) return true;
+      }
+      return false;
+    }
+
+    function initLevel() {
+      snake = [{ x: tileCount/2 * gridSize, y: tileCount/2 * gridSize }];
+      dx = 0; dy = -gridSize;
+      lastDirX = 0; lastDirY = -gridSize;
+
+      currentLevelScore = 0;
+      opportunities = 0;
+      specialFood = null;
+
+      obstacles = buildObstacles(level);
+
+      specialOppTarget = Math.floor(Math.random() * 30) + 10;
+      baseSpeed = 320 - (level * 20);
+
+      spawnFood();
+      updateUI();
+
+      autoMove = true;
+      moveAccumulator = 0;
+      timeAccumulator = 0;
+
+      // Forces a perfectly clean timestamp sync on the very next browser paint
+      lastTimestamp = 0;
+      gameActive = true;
+
+      if (reqId) cancelAnimationFrame(reqId);
+      reqId = requestAnimationFrame(gameLoop);
+    }
+
+    function startNextLevel() {
+      level++;
+      document.getElementById('intermission').classList.add('hidden');
+      initLevel();
+    }
+
+    function endLevel() {
+      gameActive = false;
+      levelScores[level - 1] = currentLevelScore;
+      updateUI();
+
+      if (level >= 5) {
+        document.getElementById('victory').classList.remove('hidden');
+        document.getElementById('vic-text').innerText = `Final Score: ${totalScore}. You actually did it.`;
+        launchConfetti();
+      } else {
+        document.getElementById('inter-title').innerText = `Level ${level} Complete!`;
+        document.getElementById('intermission').classList.remove('hidden');
+      }
+    }
+
+    function crash() {
+      gameActive = false;
+      document.getElementById('helpBtn').disabled = true;
+      document.getElementById('gameover').classList.remove('hidden');
+    }
+
+    function resetGameUI() {
+      document.getElementById('gameover').classList.add('hidden');
+      document.getElementById('victory').classList.add('hidden');
+
+      document.getElementById('playerName').disabled = false;
+      document.getElementById('startBtn').disabled = false;
+
+      cancelAnimationFrame(confettiId);
+      drawInitialScreen();
+    }
+
+    function spawnFood() {
+      opportunities++;
+      if (opportunities > 50) {
+        endLevel();
+        return;
+      }
+
+      speed = baseSpeed - Math.floor((opportunities - 1) / 10) * 15;
+
+      let valid = false;
+      let tx, ty;
+      while(!valid) {
+        tx = Math.floor(Math.random() * tileCount);
+        ty = Math.floor(Math.random() * tileCount);
+        if (!isOccupied(tx, ty)) {
+          if (specialFood && specialFood.x === tx * gridSize && specialFood.y === ty * gridSize) {
+            continue;
+          }
+          valid = true;
+        }
+      }
+      food.x = tx * gridSize;
+      food.y = ty * gridSize;
+      food.timer = 10;
+
+      if (opportunities === specialOppTarget) {
+        let sValid = false;
+        let sx, sy;
+        while (!sValid) {
+          sx = Math.floor(Math.random() * tileCount);
+          sy = Math.floor(Math.random() * tileCount);
+          if (!isOccupied(sx, sy) && (sx !== tx || sy !== ty)) {
+            sValid = true;
+          }
+        }
+        specialFood = {
+          x: sx * gridSize,
+          y: sy * gridSize,
+          timer: 3
+        };
+      }
+      updateUI();
+    }
+
+    function stepSnake() {
+      lastDirX = dx;
+      lastDirY = dy;
+      const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+      if (head.x < 0 || head.x >= canvas.width || head.y < 0 || head.y >= canvas.height) {
+        return crash();
+      }
+
+      for (let part of snake) {
+        if (head.x === part.x && head.y === part.y) return crash();
+      }
+
+      for (let obs of obstacles) {
+        if (head.x === obs.x && head.y === obs.y) return crash();
+      }
+
+      snake.unshift(head);
+
+      if (specialFood && head.x === specialFood.x && head.y === specialFood.y) {
+        currentLevelScore += 10;
+        totalScore += 10;
+        specialFood = null;
+        updateUI();
+      }
+
+      if (head.x === food.x && head.y === food.y) {
+        currentLevelScore += 1;
+        totalScore += 1;
+        spawnFood();
+      } else {
+        snake.pop();
+      }
+    }
+
+    function gameLoop(timestamp) {
+      if (!gameActive) return;
+
+      // Ensures the delta fallback calculates cleanly on every single browser engine
+      const currentTimestamp = timestamp || performance.now();
+
+      // By skipping logic calculations on the absolute first frame, we prevent mathematical crashes
+      if (lastTimestamp === 0) {
+        lastTimestamp = currentTimestamp;
+        reqId = requestAnimationFrame(gameLoop);
+        return;
+      }
+
+      const delta = currentTimestamp - lastTimestamp;
+      lastTimestamp = currentTimestamp;
+
+      if (autoMove) {
+        moveAccumulator += delta;
+        if (moveAccumulator >= speed) {
+          moveAccumulator = 0;
+          stepSnake();
+        }
+
+        timeAccumulator += delta;
+        if (timeAccumulator >= 1000) {
+          timeAccumulator -= 1000;
+          processTimers();
+        }
+      }
+
+      draw();
+      reqId = requestAnimationFrame(gameLoop);
+    }
+
+    function processTimers() {
+      food.timer--;
+      if (food.timer <= 0) spawnFood();
+
+      if (specialFood) {
+        specialFood.timer--;
+        if (specialFood.timer <= 0) specialFood = null;
+      }
+      updateUI();
+    }
+
+    function handleInput(key) {
+      if (!gameActive) return;
+
+      let changed = false;
+      if (key === 'ArrowUp' && lastDirY !== gridSize) { dx = 0; dy = -gridSize; changed = true; }
+      if (key === 'ArrowDown' && lastDirY !== -gridSize) { dx = 0; dy = gridSize; changed = true; }
+      if (key === 'ArrowLeft' && lastDirX !== gridSize) { dx = -gridSize; dy = 0; changed = true; }
+      if (key === 'ArrowRight' && lastDirX !== -gridSize) { dx = gridSize; dy = 0; changed = true; }
+
+      if (changed && !autoMove) {
+        stepSnake();
+        draw();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+      }
+      handleInput(e.key);
+    });
+
+    function triggerMove(direction) {
+      handleInput(direction);
+    }
+
+    function useHelp() {
+      if (!autoMove || !gameActive) return;
+
+      currentLevelScore -= 5;
+      totalScore -= 5;
+
+      autoMove = false;
+      document.getElementById('helpBtn').disabled = true;
+      updateUI();
+
+      helpTimeout = setTimeout(() => {
+        autoMove = true;
+        document.getElementById('helpBtn').disabled = false;
+        moveAccumulator = 0;
+        timeAccumulator = 0;
+      }, 3000);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#0f0';
+      ctx.fillRect(food.x, food.y, gridSize - 2, gridSize - 2);
+
+      if (specialFood) {
+        ctx.fillStyle = '#ffeb3b';
+        ctx.fillRect(specialFood.x, specialFood.y, gridSize - 2, gridSize - 2);
+      }
+
+      ctx.fillStyle = '#555';
+      obstacles.forEach(obs => {
+        ctx.fillRect(obs.x, obs.y, gridSize - 2, gridSize - 2);
+      });
+
+      snake.forEach((part, index) => {
+        ctx.fillStyle = index === 0 ? '#fff' : (autoMove ? '#0f0' : '#080');
+        ctx.fillRect(part.x, part.y, gridSize - 2, gridSize - 2);
+      });
+    }
+
+    function updateUI() {
+      document.getElementById('ui-level').innerText = `${level} / 5`;
+      document.getElementById('ui-opps').innerText = (50 - opportunities + 1 > 0) ? (50 - opportunities + 1) : 0;
+      document.getElementById('ui-timer').innerText = `${food.timer}s`;
+      document.getElementById('ui-special').innerText = specialFood ? `${specialFood.timer}s!` : '-';
+
+      document.getElementById('ui-score-lvl').innerText = currentLevelScore;
+      document.getElementById('ui-total').innerText = totalScore;
+
+      levelScores[level - 1] = currentLevelScore;
+      for (let i = 1; i <= 5; i++) {
+        document.getElementById(`l${i}`).innerText = levelScores[i - 1];
+      }
+    }
+
+    let particles = [];
+    function launchConfetti() {
+      particles = [];
+      for(let i = 0; i < 150; i++) {
+        particles.push({
+          x: canvas.width / 2,
+          y: canvas.height / 2,
+          vx: (Math.random() - 0.5) * 12,
+          vy: (Math.random() - 0.5) * 12 - 5,
+          color: `hsl(${Math.random() * 360}, 100%, 50%)`
+        });
+      }
+      animateConfetti();
+    }
+
+    function animateConfetti() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.3;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 6, 6);
+      });
+      confettiId = requestAnimationFrame(animateConfetti);
+    }
+  </script>
+</body>
+</html>
